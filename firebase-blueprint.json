@@ -1,0 +1,433 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and authoritative RBAC role profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Owner", "Branch Manager", "Field Collector", "Accountant", "Shariah Compliance", "Pending"] },
+        "status": { "type": "string", "enum": ["Active", "Pending", "Inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Non-sensitive customer display profile. Full CNIC and private document details live in customers/{customerId}/private/kyc.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "fatherName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "cnicMasked": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "cnicHash": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[a-f0-9]+$" },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "whatsapp": { "type": "string", "maxLength": 20 },
+        "villageArea": { "type": "string", "maxLength": 120 },
+        "occupation": { "type": "string", "maxLength": 120 },
+        "monthlyIncomeText": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Verified", "Pending KYC", "Restricted"] },
+        "guarantorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "fatherName", "cnicMasked", "cnicHash", "phone", "status", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CustomerPrivateKyc": {
+      "title": "CustomerPrivateKyc",
+      "description": "Isolated sensitive KYC record containing full CNIC, address, and document metadata. Accessible only to privileged roles.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cnic": { "type": "string", "minLength": 15, "maxLength": 15, "pattern": "^\\d{5}-\\d{7}-\\d$" },
+        "address": { "type": "string", "maxLength": 300 },
+        "documentsCount": { "type": "number" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "cnic", "address", "updatedBy", "updatedAt"]
+    },
+    "Guarantor": {
+      "title": "Guarantor",
+      "description": "Customer guarantor (Zamin) record with masked CNIC; full CNIC restricted to privileged roles in guarantors/{id}/private/identity.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "fatherName": { "type": "string", "maxLength": 120 },
+        "cnicMasked": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "relation": { "type": "string", "maxLength": 60 },
+        "address": { "type": "string", "maxLength": 240 },
+        "occupation": { "type": "string", "maxLength": 120 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "fullName", "cnicMasked", "phone", "relation", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Catalog product item with manually entered purchase cost and cash reference price.",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Motorcycles", "Solar Systems", "Home Appliances", "Mobile Phones", "Machinery", "Other"] },
+        "brand": { "type": "string", "maxLength": 80 },
+        "model": { "type": "string", "maxLength": 100 },
+        "serialOrImei": { "type": "string", "maxLength": 100 },
+        "supplier": { "type": "string", "maxLength": 160 },
+        "unitCostManual": { "type": "number" },
+        "cashPriceManual": { "type": "number" },
+        "description": { "type": "string", "maxLength": 600 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sku", "name", "category", "unitCostManual", "cashPriceManual", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "InventoryRecord": {
+      "title": "InventoryRecord",
+      "description": "Stock tracking record mapped 1:1 with a product document.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "stockQty": { "type": "number" },
+        "reorderLevel": { "type": "number" },
+        "status": { "type": "string", "enum": ["In Stock", "Low Stock", "Out of Stock"] },
+        "lastAdjustmentReason": { "type": "string", "maxLength": 240 },
+        "isDemo": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "sku", "stockQty", "reorderLevel", "status", "isDemo", "updatedBy", "updatedAt"]
+    },
+    "FinancingApplication": {
+      "title": "FinancingApplication",
+      "description": "Manual financing application awaiting Owner or Shariah Compliance review.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "mode": { "type": "string", "enum": ["Murabaha", "Ijarah", "Diminishing Musharakah"] },
+        "status": { "type": "string", "enum": ["Pending Review", "Approved", "Rejected"] },
+        "costPriceManual": { "type": "number" },
+        "agreedPriceManual": { "type": "number" },
+        "advanceManual": { "type": "number" },
+        "remainingBalanceManual": { "type": "number" },
+        "tenureMonthsManual": { "type": "number" },
+        "monthlyInstallmentManual": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "firstDueDate": { "type": "string", "maxLength": 20 },
+        "purpose": { "type": "string", "maxLength": 240 },
+        "guarantorSummary": { "type": "string", "maxLength": 180 },
+        "manualTermsNote": { "type": "string", "maxLength": 600 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "customerName", "productId", "productName", "mode", "status", "costPriceManual", "agreedPriceManual", "advanceManual", "remainingBalanceManual", "tenureMonthsManual", "monthlyInstallmentManual", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FinancingAgreement": {
+      "title": "FinancingAgreement",
+      "description": "Approved Shariah-compliant financing agreement with strictly manual approved figures.",
+      "type": "object",
+      "properties": {
+        "agreementNo": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "applicationId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "customerCnicMasked": { "type": "string", "maxLength": 20 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "mode": { "type": "string", "enum": ["Murabaha", "Ijarah", "Diminishing Musharakah"] },
+        "status": { "type": "string", "enum": ["Pending Review", "Approved", "Active", "Completed", "Defaulted"] },
+        "costPriceManual": { "type": "number" },
+        "agreedPriceManual": { "type": "number" },
+        "advanceManual": { "type": "number" },
+        "remainingBalanceManual": { "type": "number" },
+        "tenureMonthsManual": { "type": "number" },
+        "monthlyInstallmentManual": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "firstDueDate": { "type": "string", "maxLength": 20 },
+        "purpose": { "type": "string", "maxLength": 240 },
+        "guarantorSummary": { "type": "string", "maxLength": 180 },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "approvedAt": { "type": "string", "maxLength": 30 },
+        "shariahChecklistVerified": { "type": "boolean" },
+        "possessionDelivered": { "type": "boolean" },
+        "manualTermsNote": { "type": "string", "maxLength": 600 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["agreementNo", "customerId", "customerName", "productId", "productName", "mode", "status", "costPriceManual", "agreedPriceManual", "advanceManual", "remainingBalanceManual", "tenureMonthsManual", "monthlyInstallmentManual", "shariahChecklistVerified", "possessionDelivered", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "InstallmentSchedule": {
+      "title": "InstallmentSchedule",
+      "description": "Individual manually entered installment due row linked to a financing agreement.",
+      "type": "object",
+      "properties": {
+        "agreementId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agreementNo": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "installmentNo": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "amountDueManual": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "status": { "type": "string", "enum": ["Upcoming", "Due Today", "Paid", "Partial", "Overdue"] },
+        "paidDate": { "type": "string", "maxLength": 20 },
+        "lastReceiptId": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["agreementId", "agreementNo", "customerId", "installmentNo", "dueDate", "amountDueManual", "amountPaid", "status", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Immutable append-only payment transaction or reversal entry. Uses deterministic idempotency key to prevent duplicates.",
+      "type": "object",
+      "properties": {
+        "receiptNo": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "idempotencyKey": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agreementId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agreementNo": { "type": "string", "maxLength": 60 },
+        "installmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "installmentNo": { "type": "number" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 20 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["Cash", "JazzCash", "EasyPaisa", "Bank Transfer"] },
+        "referenceNo": { "type": "string", "maxLength": 80 },
+        "collectedBy": { "type": "string", "maxLength": 120 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "type": { "type": "string", "enum": ["payment", "reversal"] },
+        "reversesTransactionId": { "type": "string", "maxLength": 128 },
+        "reversalReason": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptNo", "idempotencyKey", "agreementId", "installmentId", "installmentNo", "customerId", "customerName", "amount", "method", "referenceNo", "collectedBy", "paymentDate", "type", "isDemo", "createdBy", "createdAt"]
+    },
+    "Receipt": {
+      "title": "Receipt",
+      "description": "Official receipt document linked to an immutable payment transaction.",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNo": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "agreementId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agreementNo": { "type": "string", "maxLength": 60 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 20 },
+        "installmentNo": { "type": "number" },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["Cash", "JazzCash", "EasyPaisa", "Bank Transfer"] },
+        "referenceNo": { "type": "string", "maxLength": 80 },
+        "collectedBy": { "type": "string", "maxLength": 120 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "type": { "type": "string", "enum": ["payment", "reversal"] },
+        "whatsappShareStatus": { "type": "string", "enum": ["Not Shared", "Prepared Manually", "Copied"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentId", "receiptNo", "agreementId", "customerId", "customerName", "installmentNo", "amount", "method", "paymentDate", "type", "whatsappShareStatus", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ExpenseEntry": {
+      "title": "ExpenseEntry",
+      "description": "Cash book inflow/outflow and operating expense record.",
+      "type": "object",
+      "properties": {
+        "entryNo": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "date": { "type": "string", "maxLength": 20 },
+        "direction": { "type": "string", "enum": ["inflow", "outflow"] },
+        "category": { "type": "string", "maxLength": 60 },
+        "account": { "type": "string", "enum": ["Cash", "JazzCash", "EasyPaisa", "Bank Transfer"] },
+        "amount": { "type": "number" },
+        "description": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "referenceId": { "type": "string", "maxLength": 80 },
+        "recordedBy": { "type": "string", "maxLength": 120 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entryNo", "date", "direction", "category", "account", "amount", "description", "recordedBy", "isDemo", "createdBy", "createdAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Prepared payment reminder template for manual WhatsApp sending.",
+      "type": "object",
+      "properties": {
+        "agreementNo": { "type": "string", "maxLength": 60 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "amountDue": { "type": "number" },
+        "channel": { "type": "string", "enum": ["WhatsApp Manual Link", "Phone Call", "SMS Draft"] },
+        "language": { "type": "string", "enum": ["English", "Urdu", "Bilingual"] },
+        "templateText": { "type": "string", "minLength": 2, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Queued", "Copied / Opened", "Confirmed Manually"] },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["agreementNo", "customerName", "phone", "dueDate", "amountDue", "channel", "language", "templateText", "status", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Staff directory record managed by Owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Owner", "Branch Manager", "Field Collector", "Accountant", "Shariah Compliance"] },
+        "phone": { "type": "string", "maxLength": 20 },
+        "email": { "type": "string", "maxLength": 180 },
+        "branch": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "joinedDate": { "type": "string", "maxLength": 20 },
+        "isOwner": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "role", "email", "branch", "status", "joinedDate", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only immutable audit history entry.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "module": { "type": "string", "maxLength": 60 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "module", "action", "targetId", "summary", "severity", "createdAt"]
+    },
+    "BusinessSettings": {
+      "title": "BusinessSettings",
+      "description": "Global business branding and governance settings.",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "ownerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 240 },
+        "whatsapp": { "type": "string", "maxLength": 24 },
+        "taglineUrdu": { "type": "string", "maxLength": 160 },
+        "receiptFooterNote": { "type": "string", "maxLength": 500 },
+        "requireManualApproval": { "type": "boolean" },
+        "maskSensitiveCnicForRestrictedRoles": { "type": "boolean" },
+        "defaultReceiptPrefix": { "type": "string", "maxLength": 20 },
+        "defaultAgreementPrefix": { "type": "string", "maxLength": 20 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessName", "ownerName", "location", "whatsapp", "taglineUrdu", "receiptFooterNote", "requireManualApproval", "maskSensitiveCnicForRestrictedRoles", "defaultReceiptPrefix", "defaultAgreementPrefix", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profiles and authoritative roles."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer non-sensitive profiles with hashed CNIC uniqueness tracking."
+    },
+    "/customers/{customerId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/CustomerPrivateKyc" },
+      "description": "Isolated private CNIC, street address, and sensitive document metadata."
+    },
+    "/guarantors/{guarantorId}": {
+      "schema": { "$ref": "#/entities/Guarantor" },
+      "description": "Guarantor (Zamin) profiles linked to customers."
+    },
+    "/guarantors/{guarantorId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/CustomerPrivateKyc" },
+      "description": "Isolated full CNIC for guarantors."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Product catalog with manual cost and cash reference prices."
+    },
+    "/inventory/{inventoryId}": {
+      "schema": { "$ref": "#/entities/InventoryRecord" },
+      "description": "Real-time stock counts and adjustment history metadata."
+    },
+    "/financingApplications/{applicationId}": {
+      "schema": { "$ref": "#/entities/FinancingApplication" },
+      "description": "Manual financing applications awaiting review."
+    },
+    "/financingAgreements/{agreementId}": {
+      "schema": { "$ref": "#/entities/FinancingAgreement" },
+      "description": "Approved financing agreements with manual figures."
+    },
+    "/installmentSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/InstallmentSchedule" },
+      "description": "Individual manual installment due rows."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Immutable payment transactions and reversals keyed by idempotency key."
+    },
+    "/receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/Receipt" },
+      "description": "Official digital receipt documents linked to payments."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseEntry" },
+      "description": "Cash book inflow/outflow and operating expense ledger."
+    },
+    "/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/Reminder" },
+      "description": "Prepared payment reminders for manual WhatsApp sharing."
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff accounts directory."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only immutable audit activity history."
+    },
+    "/businessSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/BusinessSettings" },
+      "description": "Business profile, branding, and governance configuration."
+    }
+  }
+}

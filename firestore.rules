@@ -1,0 +1,918 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Hardened Global Helpers (Tiered RBAC & Pillar 3)
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedInVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isSignedInVerified() && request.auth.token.email == '401beautyhunter401@gmail.com';
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserProfile() {
+      return isSignedInVerified() && exists(userDocPath(request.auth.uid));
+    }
+
+    function currentUserRole() {
+      return isBootstrappedOwner()
+        ? 'Owner'
+        : (hasUserProfile() ? get(userDocPath(request.auth.uid)).data.role : 'None');
+    }
+
+    function currentUserActive() {
+      return isBootstrappedOwner()
+        || (hasUserProfile() && get(userDocPath(request.auth.uid)).data.status == 'Active');
+    }
+
+    function isOwner() {
+      return isBootstrappedOwner() || (currentUserActive() && currentUserRole() == 'Owner');
+    }
+
+    function isManager() {
+      return currentUserActive() && currentUserRole() == 'Branch Manager';
+    }
+
+    function isCollector() {
+      return currentUserActive() && currentUserRole() == 'Field Collector';
+    }
+
+    function isAccountant() {
+      return currentUserActive() && currentUserRole() == 'Accountant';
+    }
+
+    function isShariah() {
+      return currentUserActive() && currentUserRole() == 'Shariah Compliance';
+    }
+
+    function isActiveStaff() {
+      return isOwner() || isManager() || isCollector() || isAccountant() || isShariah();
+    }
+
+    function canViewPrivateKyc() {
+      return isOwner() || isManager() || isShariah();
+    }
+
+    function canCreateCustomer() {
+      return isOwner() || isManager() || isCollector();
+    }
+
+    function canEditInventory() {
+      return isOwner() || isManager();
+    }
+
+    function canCreateFinancing() {
+      return isOwner() || isManager();
+    }
+
+    function canApproveFinancing() {
+      return isOwner() || isShariah();
+    }
+
+    function canRecordPayment() {
+      return isOwner() || isManager() || isCollector() || isAccountant();
+    }
+
+    function canReversePayment() {
+      return isOwner() || isAccountant();
+    }
+
+    function canEditExpenses() {
+      return isOwner() || isManager() || isAccountant();
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNum(data, field) {
+      return !(field in data) || (data[field] is number);
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints (Pillar 2 — Anti-Update-Gap)
+    // ------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidStr(data.email, 3, 180)
+        && isValidStr(data.displayName, 1, 120)
+        && data.role in ['Owner', 'Branch Manager', 'Field Collector', 'Accountant', 'Shariah Compliance', 'Pending']
+        && data.status in ['Active', 'Pending', 'Inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['fullName', 'fatherName', 'cnicMasked', 'cnicHash', 'phone', 'status', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fullName', 'fatherName', 'cnicMasked', 'cnicHash', 'phone', 'whatsapp', 'villageArea', 'occupation', 'monthlyIncomeText', 'status', 'guarantorId', 'notes', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.fullName, 2, 120)
+        && isValidStr(data.fatherName, 2, 120)
+        && isValidStr(data.cnicMasked, 10, 20)
+        && isValidStr(data.cnicHash, 16, 128)
+        && data.cnicHash.matches('^[a-f0-9]+$')
+        && isValidStr(data.phone, 10, 20)
+        && isOptionalStr(data, 'whatsapp', 20)
+        && isOptionalStr(data, 'villageArea', 120)
+        && isOptionalStr(data, 'occupation', 120)
+        && isOptionalStr(data, 'monthlyIncomeText', 120)
+        && isOptionalStr(data, 'guarantorId', 128)
+        && isOptionalStr(data, 'notes', 1000)
+        && data.status in ['Verified', 'Pending KYC', 'Restricted']
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateKyc(data) {
+      return data.keys().hasAll(['customerId', 'cnic', 'address', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['customerId', 'cnic', 'address', 'documentsCount', 'updatedBy', 'updatedAt'])
+        && isValidId(data.customerId)
+        && isValidStr(data.cnic, 15, 15)
+        && data.cnic.matches('^\\d{5}-\\d{7}-\\d$')
+        && isValidStr(data.address, 0, 300)
+        && isOptionalNum(data, 'documentsCount')
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGuarantor(data) {
+      return data.keys().hasAll(['customerId', 'fullName', 'cnicMasked', 'phone', 'relation', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['customerId', 'fullName', 'fatherName', 'cnicMasked', 'phone', 'relation', 'address', 'occupation', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.customerId)
+        && isValidStr(data.fullName, 2, 120)
+        && isOptionalStr(data, 'fatherName', 120)
+        && isValidStr(data.cnicMasked, 10, 20)
+        && isValidStr(data.phone, 0, 20)
+        && isValidStr(data.relation, 1, 60)
+        && isOptionalStr(data, 'address', 240)
+        && isOptionalStr(data, 'occupation', 120)
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['sku', 'name', 'category', 'unitCostManual', 'cashPriceManual', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['sku', 'name', 'category', 'brand', 'model', 'serialOrImei', 'supplier', 'unitCostManual', 'cashPriceManual', 'description', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.sku, 2, 60)
+        && isValidStr(data.name, 2, 160)
+        && data.category in ['Motorcycles', 'Solar Systems', 'Home Appliances', 'Mobile Phones', 'Machinery', 'Other']
+        && isOptionalStr(data, 'brand', 80)
+        && isOptionalStr(data, 'model', 100)
+        && isOptionalStr(data, 'serialOrImei', 100)
+        && isOptionalStr(data, 'supplier', 160)
+        && data.unitCostManual is number && data.unitCostManual >= 0
+        && data.cashPriceManual is number && data.cashPriceManual >= 0
+        && isOptionalStr(data, 'description', 600)
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInventory(data) {
+      return data.keys().hasAll(['productId', 'sku', 'stockQty', 'reorderLevel', 'status', 'isDemo', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['productId', 'sku', 'stockQty', 'reorderLevel', 'status', 'lastAdjustmentReason', 'isDemo', 'updatedBy', 'updatedAt'])
+        && isValidId(data.productId)
+        && isValidStr(data.sku, 2, 60)
+        && data.stockQty is number && data.stockQty >= 0
+        && data.reorderLevel is number && data.reorderLevel >= 0
+        && data.status in ['In Stock', 'Low Stock', 'Out of Stock']
+        && isOptionalStr(data, 'lastAdjustmentReason', 240)
+        && data.isDemo is bool
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFinancingApplication(data) {
+      return data.keys().hasAll(['customerId', 'customerName', 'productId', 'productName', 'mode', 'status', 'costPriceManual', 'agreedPriceManual', 'advanceManual', 'remainingBalanceManual', 'tenureMonthsManual', 'monthlyInstallmentManual', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['customerId', 'customerName', 'productId', 'productName', 'mode', 'status', 'costPriceManual', 'agreedPriceManual', 'advanceManual', 'remainingBalanceManual', 'tenureMonthsManual', 'monthlyInstallmentManual', 'startDate', 'firstDueDate', 'purpose', 'guarantorSummary', 'manualTermsNote', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.customerId)
+        && isValidStr(data.customerName, 2, 120)
+        && isValidId(data.productId)
+        && isValidStr(data.productName, 2, 160)
+        && data.mode in ['Murabaha', 'Ijarah', 'Diminishing Musharakah']
+        && data.status in ['Pending Review', 'Approved', 'Rejected']
+        && data.costPriceManual is number && data.costPriceManual >= 0
+        && data.agreedPriceManual is number && data.agreedPriceManual >= 0
+        && data.advanceManual is number && data.advanceManual >= 0
+        && data.remainingBalanceManual is number && data.remainingBalanceManual >= 0
+        && data.tenureMonthsManual is number && data.tenureMonthsManual >= 1
+        && data.monthlyInstallmentManual is number && data.monthlyInstallmentManual >= 0
+        && isOptionalStr(data, 'startDate', 20)
+        && isOptionalStr(data, 'firstDueDate', 20)
+        && isOptionalStr(data, 'purpose', 240)
+        && isOptionalStr(data, 'guarantorSummary', 180)
+        && isOptionalStr(data, 'manualTermsNote', 600)
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFinancingAgreement(data) {
+      return data.keys().hasAll(['agreementNo', 'customerId', 'customerName', 'productId', 'productName', 'mode', 'status', 'costPriceManual', 'agreedPriceManual', 'advanceManual', 'remainingBalanceManual', 'tenureMonthsManual', 'monthlyInstallmentManual', 'shariahChecklistVerified', 'possessionDelivered', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['agreementNo', 'applicationId', 'customerId', 'customerName', 'customerCnicMasked', 'productId', 'productName', 'mode', 'status', 'costPriceManual', 'agreedPriceManual', 'advanceManual', 'remainingBalanceManual', 'tenureMonthsManual', 'monthlyInstallmentManual', 'startDate', 'firstDueDate', 'purpose', 'guarantorSummary', 'approvedBy', 'approvedByUid', 'approvedAt', 'shariahChecklistVerified', 'possessionDelivered', 'manualTermsNote', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.agreementNo, 3, 60)
+        && isOptionalStr(data, 'applicationId', 128)
+        && isValidId(data.customerId)
+        && isValidStr(data.customerName, 2, 120)
+        && isOptionalStr(data, 'customerCnicMasked', 20)
+        && isValidId(data.productId)
+        && isValidStr(data.productName, 2, 160)
+        && data.mode in ['Murabaha', 'Ijarah', 'Diminishing Musharakah']
+        && data.status in ['Pending Review', 'Approved', 'Active', 'Completed', 'Defaulted']
+        && data.costPriceManual is number && data.costPriceManual >= 0
+        && data.agreedPriceManual is number && data.agreedPriceManual >= 0
+        && data.advanceManual is number && data.advanceManual >= 0
+        && data.remainingBalanceManual is number && data.remainingBalanceManual >= 0
+        && data.tenureMonthsManual is number && data.tenureMonthsManual >= 1
+        && data.monthlyInstallmentManual is number && data.monthlyInstallmentManual >= 0
+        && isOptionalStr(data, 'startDate', 20)
+        && isOptionalStr(data, 'firstDueDate', 20)
+        && isOptionalStr(data, 'purpose', 240)
+        && isOptionalStr(data, 'guarantorSummary', 180)
+        && isOptionalStr(data, 'approvedBy', 120)
+        && isOptionalStr(data, 'approvedByUid', 128)
+        && isOptionalStr(data, 'approvedAt', 30)
+        && data.shariahChecklistVerified is bool
+        && data.possessionDelivered is bool
+        && isOptionalStr(data, 'manualTermsNote', 600)
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInstallmentSchedule(data) {
+      return data.keys().hasAll(['agreementId', 'agreementNo', 'customerId', 'installmentNo', 'dueDate', 'amountDueManual', 'amountPaid', 'status', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['agreementId', 'agreementNo', 'customerId', 'customerName', 'installmentNo', 'dueDate', 'amountDueManual', 'amountPaid', 'status', 'paidDate', 'lastReceiptId', 'notes', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.agreementId)
+        && isValidStr(data.agreementNo, 3, 60)
+        && isValidId(data.customerId)
+        && isOptionalStr(data, 'customerName', 120)
+        && data.installmentNo is number && data.installmentNo >= 1
+        && isValidStr(data.dueDate, 8, 20)
+        && data.amountDueManual is number && data.amountDueManual >= 0
+        && data.amountPaid is number && data.amountPaid >= 0
+        && data.status in ['Upcoming', 'Due Today', 'Paid', 'Partial', 'Overdue']
+        && isOptionalStr(data, 'paidDate', 20)
+        && isOptionalStr(data, 'lastReceiptId', 60)
+        && isOptionalStr(data, 'notes', 400)
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['receiptNo', 'idempotencyKey', 'agreementId', 'installmentId', 'installmentNo', 'customerId', 'customerName', 'amount', 'method', 'referenceNo', 'collectedBy', 'paymentDate', 'type', 'isDemo', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['receiptNo', 'idempotencyKey', 'agreementId', 'agreementNo', 'installmentId', 'installmentNo', 'customerId', 'customerName', 'customerPhone', 'amount', 'method', 'referenceNo', 'collectedBy', 'paymentDate', 'type', 'reversesTransactionId', 'reversalReason', 'notes', 'isDemo', 'createdBy', 'createdAt'])
+        && isValidStr(data.receiptNo, 3, 60)
+        && isValidId(data.idempotencyKey)
+        && isValidId(data.agreementId)
+        && isOptionalStr(data, 'agreementNo', 60)
+        && isValidId(data.installmentId)
+        && data.installmentNo is number && data.installmentNo >= 1
+        && isValidId(data.customerId)
+        && isValidStr(data.customerName, 1, 120)
+        && isOptionalStr(data, 'customerPhone', 20)
+        && data.amount is number && data.amount != 0
+        && data.method in ['Cash', 'JazzCash', 'EasyPaisa', 'Bank Transfer']
+        && isValidStr(data.referenceNo, 1, 80)
+        && isValidStr(data.collectedBy, 1, 120)
+        && isValidStr(data.paymentDate, 8, 20)
+        && data.type in ['payment', 'reversal']
+        && isOptionalStr(data, 'reversesTransactionId', 128)
+        && isOptionalStr(data, 'reversalReason', 300)
+        && isOptionalStr(data, 'notes', 500)
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReceipt(data) {
+      return data.keys().hasAll(['paymentId', 'receiptNo', 'agreementId', 'customerId', 'customerName', 'installmentNo', 'amount', 'method', 'paymentDate', 'type', 'whatsappShareStatus', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['paymentId', 'receiptNo', 'agreementId', 'agreementNo', 'customerId', 'customerName', 'customerPhone', 'installmentNo', 'amount', 'method', 'referenceNo', 'collectedBy', 'paymentDate', 'type', 'whatsappShareStatus', 'notes', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.paymentId)
+        && isValidStr(data.receiptNo, 3, 60)
+        && isValidId(data.agreementId)
+        && isOptionalStr(data, 'agreementNo', 60)
+        && isValidId(data.customerId)
+        && isValidStr(data.customerName, 1, 120)
+        && isOptionalStr(data, 'customerPhone', 20)
+        && data.installmentNo is number && data.installmentNo >= 1
+        && data.amount is number
+        && data.method in ['Cash', 'JazzCash', 'EasyPaisa', 'Bank Transfer']
+        && isOptionalStr(data, 'referenceNo', 80)
+        && isOptionalStr(data, 'collectedBy', 120)
+        && isValidStr(data.paymentDate, 8, 20)
+        && data.type in ['payment', 'reversal']
+        && data.whatsappShareStatus in ['Not Shared', 'Prepared Manually', 'Copied']
+        && isOptionalStr(data, 'notes', 500)
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['entryNo', 'date', 'direction', 'category', 'account', 'amount', 'description', 'recordedBy', 'isDemo', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['entryNo', 'date', 'direction', 'category', 'account', 'amount', 'description', 'referenceId', 'recordedBy', 'isDemo', 'createdBy', 'createdAt'])
+        && isValidStr(data.entryNo, 3, 60)
+        && isValidStr(data.date, 8, 20)
+        && data.direction in ['inflow', 'outflow']
+        && isValidStr(data.category, 2, 60)
+        && data.account in ['Cash', 'JazzCash', 'EasyPaisa', 'Bank Transfer']
+        && data.amount is number && data.amount >= 0
+        && isValidStr(data.description, 2, 400)
+        && isOptionalStr(data, 'referenceId', 80)
+        && isValidStr(data.recordedBy, 1, 120)
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReminder(data) {
+      return data.keys().hasAll(['agreementNo', 'customerName', 'phone', 'dueDate', 'amountDue', 'channel', 'language', 'templateText', 'status', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['agreementNo', 'customerId', 'customerName', 'phone', 'dueDate', 'amountDue', 'channel', 'language', 'templateText', 'status', 'approvalStatus', 'approvedBy', 'approvedAt', 'deliveryStatus', 'metaTemplateName', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.agreementNo, 2, 60)
+        && isOptionalStr(data, 'customerId', 128)
+        && isValidStr(data.customerName, 1, 120)
+        && isValidStr(data.phone, 0, 20)
+        && isValidStr(data.dueDate, 8, 20)
+        && data.amountDue is number && data.amountDue >= 0
+        && data.channel in ['WhatsApp Manual Link', 'Phone Call', 'SMS Draft']
+        && data.language in ['English', 'Urdu', 'Pashto', 'Bilingual']
+        && isValidStr(data.templateText, 2, 1000)
+        && data.status in ['Queued', 'Copied / Opened', 'Confirmed Manually']
+        && (!('approvalStatus' in data) || data.approvalStatus in ['Pending Approval', 'Approved', 'Rejected'])
+        && isOptionalStr(data, 'approvedBy', 120)
+        && isOptionalStr(data, 'approvedAt', 40)
+        && (!('deliveryStatus' in data) || data.deliveryStatus in ['Draft', 'Queued (Dry Run)', 'Sent', 'Delivered', 'Read', 'Failed'])
+        && isOptionalStr(data, 'metaTemplateName', 80)
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // WhatsApp AI Integration validation blueprints (NO tokens/secrets ever allowed in Firestore)
+    function isValidWhatsAppSettings(data) {
+      return data.keys().hasAll(['aiGlobalEnabled', 'defaultLanguage', 'autoHandoverOnPriceOrApproval', 'businessHours', 'approvedPaymentProcedures', 'approvedInstallmentPolicy', 'approvedLocationNotes', 'coexistencePreferred', 'dryRunOnly', 'allowOnlyApprovedTemplatesOutside24h', 'ownerEscalationPhone', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['aiGlobalEnabled', 'defaultLanguage', 'autoHandoverOnPriceOrApproval', 'businessHours', 'approvedPaymentProcedures', 'approvedInstallmentPolicy', 'approvedLocationNotes', 'coexistencePreferred', 'dryRunOnly', 'allowOnlyApprovedTemplatesOutside24h', 'ownerEscalationPhone', 'updatedBy', 'updatedAt'])
+        && data.aiGlobalEnabled is bool
+        && data.defaultLanguage in ['auto', 'Urdu', 'Pashto', 'English']
+        && data.autoHandoverOnPriceOrApproval is bool
+        && isValidStr(data.businessHours, 0, 200)
+        && isValidStr(data.approvedPaymentProcedures, 0, 600)
+        && isValidStr(data.approvedInstallmentPolicy, 0, 600)
+        && isValidStr(data.approvedLocationNotes, 0, 300)
+        && data.coexistencePreferred is bool
+        && data.dryRunOnly is bool
+        && data.allowOnlyApprovedTemplatesOutside24h is bool
+        && isValidStr(data.ownerEscalationPhone, 0, 24)
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWhatsAppConversation(data) {
+      return data.keys().hasAll(['customerName', 'phone', 'topic', 'status', 'assignedTo', 'aiEnabled', 'language', 'unread', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['customerName', 'phone', 'linkedCustomerId', 'topic', 'status', 'assignedTo', 'aiEnabled', 'language', 'unread', 'lastCustomerMessageAt', 'coexistenceMode', 'handoverReason', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.customerName, 1, 120)
+        && isValidStr(data.phone, 0, 24)
+        && isOptionalStr(data, 'linkedCustomerId', 128)
+        && isValidStr(data.topic, 1, 200)
+        && data.status in ['AI Draft Queue', 'Human Handover', 'Resolved']
+        && isValidStr(data.assignedTo, 1, 120)
+        && data.aiEnabled is bool
+        && data.language in ['Urdu', 'Pashto', 'English']
+        && data.unread is bool
+        && isOptionalStr(data, 'lastCustomerMessageAt', 40)
+        && (!('coexistenceMode' in data) || data.coexistenceMode is bool)
+        && isOptionalStr(data, 'handoverReason', 240)
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWhatsAppMessage(data) {
+      return data.keys().hasAll(['sender', 'authorName', 'text', 'deliveryStatus', 'createdAt'])
+        && data.keys().hasOnly(['sender', 'authorName', 'text', 'note', 'language', 'source', 'deliveryStatus', 'waMessageId', 'failureReason', 'approvedBy', 'createdAt'])
+        && data.sender in ['customer', 'ai_draft', 'staff']
+        && isValidStr(data.authorName, 1, 120)
+        && isValidStr(data.text, 1, 2000)
+        && isOptionalStr(data, 'note', 400)
+        && (!('language' in data) || data.language in ['Urdu', 'Pashto', 'English'])
+        && (!('source' in data) || data.source in ['cloud_api', 'business_app_echo', 'erp_operator', 'ai_draft', 'local_test'])
+        && data.deliveryStatus in ['Draft', 'Queued (Dry Run)', 'Sent', 'Delivered', 'Read', 'Failed']
+        && isOptionalStr(data, 'waMessageId', 128)
+        && isOptionalStr(data, 'failureReason', 300)
+        && isOptionalStr(data, 'approvedBy', 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWhatsAppTemplate(data) {
+      return data.keys().hasAll(['metaTemplateName', 'title', 'language', 'category', 'bodyText', 'approvalStatus', 'requiresManualApproval', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['metaTemplateName', 'title', 'language', 'category', 'bodyText', 'approvalStatus', 'requiresManualApproval', 'updatedBy', 'updatedAt'])
+        && isValidStr(data.metaTemplateName, 2, 80)
+        && isValidStr(data.title, 2, 120)
+        && data.language in ['Urdu', 'Pashto', 'English']
+        && data.category in ['UTILITY']
+        && isValidStr(data.bodyText, 5, 1000)
+        && data.approvalStatus in ['Draft', 'Pending Owner Approval', 'Approved Locally', 'Pending Meta Review']
+        && data.requiresManualApproval is bool
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaff(data) {
+      return data.keys().hasAll(['fullName', 'role', 'email', 'branch', 'status', 'joinedDate', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'fullName', 'role', 'phone', 'email', 'branch', 'status', 'joinedDate', 'isOwner', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && isOptionalStr(data, 'userId', 128)
+        && isValidStr(data.fullName, 2, 120)
+        && data.role in ['Owner', 'Branch Manager', 'Field Collector', 'Accountant', 'Shariah Compliance']
+        && isOptionalStr(data, 'phone', 20)
+        && isValidStr(data.email, 3, 180)
+        && isValidStr(data.branch, 2, 120)
+        && data.status in ['Active', 'Inactive']
+        && isValidStr(data.joinedDate, 8, 20)
+        && (!( 'isOwner' in data ) || data.isOwner is bool)
+        && data.isDemo is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorName', 'actorRole', 'module', 'action', 'targetId', 'summary', 'severity', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'module', 'action', 'targetId', 'summary', 'severity', 'createdAt'])
+        && isValidId(data.actorUid)
+        && isValidStr(data.actorName, 1, 120)
+        && isValidStr(data.actorRole, 1, 40)
+        && isValidStr(data.module, 1, 60)
+        && isValidStr(data.action, 1, 80)
+        && isValidStr(data.targetId, 1, 128)
+        && isValidStr(data.summary, 1, 500)
+        && data.severity in ['info', 'warning', 'critical']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBusinessSettings(data) {
+      return data.keys().hasAll(['businessName', 'ownerName', 'location', 'whatsapp', 'taglineUrdu', 'receiptFooterNote', 'requireManualApproval', 'maskSensitiveCnicForRestrictedRoles', 'defaultReceiptPrefix', 'defaultAgreementPrefix', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['businessName', 'ownerName', 'location', 'whatsapp', 'taglineUrdu', 'receiptFooterNote', 'requireManualApproval', 'maskSensitiveCnicForRestrictedRoles', 'defaultReceiptPrefix', 'defaultAgreementPrefix', 'updatedBy', 'updatedAt'])
+        && isValidStr(data.businessName, 2, 200)
+        && isValidStr(data.ownerName, 2, 120)
+        && isValidStr(data.location, 2, 240)
+        && isValidStr(data.whatsapp, 5, 24)
+        && isValidStr(data.taglineUrdu, 1, 160)
+        && isValidStr(data.receiptFooterNote, 0, 500)
+        && data.requireManualApproval is bool
+        && data.maskSensitiveCnicForRestrictedRoles is bool
+        && isValidStr(data.defaultReceiptPrefix, 2, 20)
+        && isValidStr(data.defaultAgreementPrefix, 2, 20)
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    // Read-only connection probe sentinel
+    match /test/connection {
+      allow get: if request.auth != null;
+      allow list, write: if false;
+    }
+
+    // 1. users (RBAC source of truth)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedInVerified() && (request.auth.uid == userId || isOwner());
+      allow list: if isOwner();
+      allow create: if isValidId(userId)
+        && isSignedInVerified()
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedOwner() && request.auth.uid == userId && incoming().role == 'Owner' && incoming().status == 'Active')
+          || (request.auth.uid == userId && incoming().role == 'Pending' && incoming().status == 'Pending')
+          || isOwner()
+        );
+      allow update: if isValidId(userId)
+        && isSignedInVerified()
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // 2. customers + isolated private KYC subcollection
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(customerId)
+        && isValidCustomer(incoming())
+        && canCreateCustomer()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner() || isManager())
+          || (isShariah() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(customerId) && isValidId(docId) && canViewPrivateKyc();
+        allow list: if canViewPrivateKyc();
+        allow create: if isValidId(customerId) && isValidId(docId)
+          && isValidPrivateKyc(incoming())
+          && canCreateCustomer()
+          && incoming().customerId == customerId
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(customerId) && isValidId(docId)
+          && isValidPrivateKyc(incoming())
+          && (isOwner() || isManager())
+          && incoming().customerId == existing().customerId
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+    }
+
+    // 3. guarantors + isolated private identity
+    match /guarantors/{guarantorId} {
+      allow get: if isValidId(guarantorId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(guarantorId)
+        && isValidGuarantor(incoming())
+        && canCreateCustomer()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(guarantorId)
+        && isValidGuarantor(incoming())
+        && (isOwner() || isManager())
+        && incoming().customerId == existing().customerId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(guarantorId) && isValidId(docId) && canViewPrivateKyc();
+        allow list: if canViewPrivateKyc();
+        allow create: if isValidId(guarantorId) && isValidId(docId)
+          && isValidPrivateKyc(incoming())
+          && canCreateCustomer()
+          && existsAfter(/databases/$(database)/documents/guarantors/$(guarantorId))
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(guarantorId) && isValidId(docId)
+          && isValidPrivateKyc(incoming())
+          && (isOwner() || isManager())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+    }
+
+    // 4. products
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(productId)
+        && isValidProduct(incoming())
+        && canEditInventory()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isValidProduct(incoming())
+        && canEditInventory()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 5. inventory
+    match /inventory/{inventoryId} {
+      allow get: if isValidId(inventoryId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(inventoryId)
+        && isValidInventory(incoming())
+        && canEditInventory()
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inventoryId)
+        && isValidInventory(incoming())
+        && canEditInventory()
+        && incoming().productId == existing().productId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 6. financingApplications
+    match /financingApplications/{applicationId} {
+      allow get: if isValidId(applicationId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(applicationId)
+        && isValidFinancingApplication(incoming())
+        && canCreateFinancing()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(applicationId)
+        && isValidFinancingApplication(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (isShariah() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'manualTermsNote', 'updatedAt']))
+          || (isManager() && existing().status == 'Pending Review' && incoming().status == 'Pending Review')
+        );
+      allow delete: if false;
+    }
+
+    // 7. financingAgreements
+    match /financingAgreements/{agreementId} {
+      allow get: if isValidId(agreementId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(agreementId)
+        && isValidFinancingAgreement(incoming())
+        && canCreateFinancing()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(agreementId)
+        && isValidFinancingAgreement(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (
+            canApproveFinancing()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'approvedByUid', 'approvedAt', 'shariahChecklistVerified', 'possessionDelivered', 'updatedAt'])
+            && (!('approvedByUid' in incoming()) || incoming().approvedByUid == request.auth.uid)
+          )
+          || (isManager() && existing().status == 'Pending Review' && incoming().status == 'Pending Review')
+        );
+      allow delete: if false;
+    }
+
+    // 8. installmentSchedules
+    match /installmentSchedules/{scheduleId} {
+      allow get: if isValidId(scheduleId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(scheduleId)
+        && isValidInstallmentSchedule(incoming())
+        && canCreateFinancing()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(scheduleId)
+        && isValidInstallmentSchedule(incoming())
+        && incoming().agreementId == existing().agreementId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwner()
+          || (isAccountant() && incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid', 'status', 'paidDate', 'lastReceiptId', 'updatedAt']))
+          || ((isManager() || isCollector()) && incoming().amountPaid >= existing().amountPaid && incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid', 'status', 'paidDate', 'lastReceiptId', 'updatedAt']))
+          || (isManager() && incoming().diff(existing()).affectedKeys().hasOnly(['dueDate', 'amountDueManual', 'notes', 'updatedAt']))
+        );
+      allow delete: if isOwner() && existing().amountPaid == 0;
+    }
+
+    // 9. payments (IMMUTABLE + idempotent deterministic doc ID blocks duplicates)
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(paymentId)
+        && isValidPayment(incoming())
+        && incoming().idempotencyKey == paymentId
+        && !exists(/databases/$(database)/documents/payments/$(paymentId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          (incoming().type == 'payment' && canRecordPayment() && incoming().amount > 0)
+          || (
+            incoming().type == 'reversal'
+            && canReversePayment()
+            && incoming().amount < 0
+            && 'reversesTransactionId' in incoming()
+            && exists(/databases/$(database)/documents/payments/$(incoming().reversesTransactionId))
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    // 10. receipts (immutable core, share status updateable)
+    match /receipts/{receiptId} {
+      allow get: if isValidId(receiptId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(receiptId)
+        && isValidReceipt(incoming())
+        && canRecordPayment()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(receiptId)
+        && isValidReceipt(incoming())
+        && isActiveStaff()
+        && incoming().paymentId == existing().paymentId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['whatsappShareStatus', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 11. expenses (Cash Book ledger — collectors restricted strictly to Installment Collection inflows)
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && (isOwner() || isManager() || isAccountant());
+      allow list: if isOwner() || isManager() || isAccountant();
+      allow create: if isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          canEditExpenses()
+          || (isCollector() && incoming().direction == 'inflow' && incoming().category == 'Installment Collection')
+        );
+      allow update, delete: if false;
+    }
+
+    // 12. reminders
+    match /reminders/{reminderId} {
+      allow get: if isValidId(reminderId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(reminderId)
+        && isValidReminder(incoming())
+        && isActiveStaff()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reminderId)
+        && isValidReminder(incoming())
+        && isActiveStaff()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner() || isManager())
+          || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliveryStatus', 'updatedAt'])
+        );
+      allow delete: if isOwner();
+    }
+
+    // 13. staff
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(staffId)
+        && isValidStaff(incoming())
+        && isOwner()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(staffId)
+        && isValidStaff(incoming())
+        && isOwner()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 14. auditLogs (append-only immutable, active staff only)
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isOwner() || isManager() || isShariah() || isAccountant());
+      allow list: if isOwner() || isManager() || isShariah() || isAccountant();
+      allow create: if isValidId(logId)
+        && isValidAuditLog(incoming())
+        && isActiveStaff()
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 15. businessSettings
+    match /businessSettings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create, update: if isValidId(settingId)
+        && isValidBusinessSettings(incoming())
+        && isOwner()
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 16. whatsappSettings (non-secret AI & coexistence config; Owner write only)
+    match /whatsappSettings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create, update: if isValidId(settingId)
+        && isValidWhatsAppSettings(incoming())
+        && isOwner()
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 17. whatsappConversations + messages subcollection
+    match /whatsappConversations/{threadId} {
+      allow get: if isValidId(threadId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(threadId)
+        && isValidWhatsAppConversation(incoming())
+        && isActiveStaff()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(threadId)
+        && isValidWhatsAppConversation(incoming())
+        && isActiveStaff()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isValidId(threadId) && isValidId(messageId) && isActiveStaff();
+        allow list: if isActiveStaff();
+        allow create: if isValidId(threadId) && isValidId(messageId)
+          && isValidWhatsAppMessage(incoming())
+          && isActiveStaff()
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(threadId) && isValidId(messageId)
+          && isValidWhatsAppMessage(incoming())
+          && isActiveStaff()
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus', 'waMessageId', 'failureReason', 'approvedBy']);
+        allow delete: if false;
+      }
+    }
+
+    // 18. whatsappTemplates (Utility reminder templates requiring manual approval)
+    match /whatsappTemplates/{templateId} {
+      allow get: if isValidId(templateId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create, update: if isValidId(templateId)
+        && isValidWhatsAppTemplate(incoming())
+        && (isOwner() || isManager())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

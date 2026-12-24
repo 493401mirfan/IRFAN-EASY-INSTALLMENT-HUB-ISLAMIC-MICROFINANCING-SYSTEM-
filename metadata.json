@@ -1,0 +1,6 @@
+{
+  "name": "Irfan Easy Installment Hub & Islamic Microfinancing ERP",
+  "description": "Enterprise-grade Islamic microfinancing and installment management ERP for Irfan Easy Installment Hub, LandaiShah Sardheri, Charsadda, Pakistan. Built with manual-entry Shariah-compliant financing governance (no automatic calculators), customer KYC, inventory, installment collection, receipts, cash book, and IndexedDB offline backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

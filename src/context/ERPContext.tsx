@@ -5,6 +5,9 @@ import { clearERPSnapshot, loadERPSnapshot, saveERPSnapshot, validateBackupSnaps
 import {
   auth,
   buildPaymentIdempotencyKey,
+  clearGoogleAccessToken,
+  connectGoogleTasks,
+  getGoogleAccessToken,
   isTransientOfflineError,
   testConnection,
 } from '../firebase/config';
@@ -109,6 +112,9 @@ interface ERPContextValue {
   refreshFromFirestore: () => Promise<void>;
   migrateLocalToFirestore: () => Promise<void>;
   signOutUser: () => Promise<void>;
+  googleAccessToken: string | null;
+  authorizeGoogleTasks: () => Promise<string>;
+  clearGoogleTasksSession: () => void;
 
   // Customers
   addCustomer: (customer: Omit<Customer, 'id' | 'createdAt' | 'isDemo'>) => { ok: boolean; error?: string };
@@ -187,6 +193,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [firestoreSyncing, setFirestoreSyncing] = useState(false);
   const [cloudSaving, setCloudSaving] = useState(false);
   const [firestoreCounts, setFirestoreCounts] = useState<Record<string, number>>({});
+  const [googleAccessToken, setGoogleAccessTokenState] = useState<string | null>(() => getGoogleAccessToken());
 
   const bumpCloudCount = useCallback((cols: string[]) => {
     setFirestoreCounts((prev) => {
@@ -370,8 +377,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setFirebaseUser(user);
       if (user) {
         setOfflineDemoMode(false);
+        setGoogleAccessTokenState(getGoogleAccessToken());
         await syncSession(user, false);
       } else {
+        clearGoogleAccessToken();
+        setGoogleAccessTokenState(null);
         setUserProfile(null);
         setIsCloudSynced(false);
       }
@@ -431,7 +441,20 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [connectionStatus, data, firebaseUser, loadCloudData, notify, userProfile]);
 
+  const authorizeGoogleTasks = useCallback(async (): Promise<string> => {
+    const { accessToken } = await connectGoogleTasks();
+    setGoogleAccessTokenState(accessToken);
+    return accessToken;
+  }, []);
+
+  const clearGoogleTasksSession = useCallback(() => {
+    clearGoogleAccessToken();
+    setGoogleAccessTokenState(null);
+  }, []);
+
   const signOutUser = useCallback(async () => {
+    clearGoogleAccessToken();
+    setGoogleAccessTokenState(null);
     await signOut(auth);
     setUserProfile(null);
     setIsCloudSynced(false);
@@ -1497,6 +1520,9 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         refreshFromFirestore,
         migrateLocalToFirestore,
         signOutUser,
+        googleAccessToken,
+        authorizeGoogleTasks,
+        clearGoogleTasksSession,
         addCustomer,
         updateCustomer,
         addProduct,

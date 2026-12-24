@@ -6,6 +6,7 @@ import {
   FileCheck2,
   FileSpreadsheet,
   LayoutDashboard,
+  ListTodo,
   Menu,
   MessageSquareText,
   Package,
@@ -46,6 +47,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: ModuleId.WhatsAppSupport, label: 'WhatsApp Support', icon: MessageSquareText },
       { id: ModuleId.WhatsAppSettings, label: 'WhatsApp Settings', icon: Settings2 },
       { id: ModuleId.Reminders, label: 'Reminders', icon: Bell },
+      { id: ModuleId.GoogleTasks, label: 'Google Tasks', icon: ListTodo },
     ],
   },
   {
@@ -71,6 +73,7 @@ const MODULE_TITLES: Record<ModuleId, string> = {
   [ModuleId.WhatsAppSupport]: 'WhatsApp AI Support & Handover',
   [ModuleId.WhatsAppSettings]: 'WhatsApp Integration Settings',
   [ModuleId.Reminders]: 'Payment Reminders & Notifications',
+  [ModuleId.GoogleTasks]: 'Google Tasks',
   [ModuleId.Accounting]: 'Accounting & Cash Book',
   [ModuleId.Reports]: 'Reports, Analytics & Export',
   [ModuleId.Staff]: 'Staff Accounts, Roles & Permissions',

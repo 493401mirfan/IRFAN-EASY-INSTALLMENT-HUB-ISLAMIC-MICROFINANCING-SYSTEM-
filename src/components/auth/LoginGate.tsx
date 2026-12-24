@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { signInWithPopup } from 'firebase/auth';
-import { Database, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
-import { auth, firebaseProjectId, googleProvider } from '../../firebase/config';
+import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { Database, Wifi, WifiOff } from 'lucide-react';
+import { auth, firebaseProjectId, googleProvider, setGoogleAccessToken } from '../../firebase/config';
 import { BrandMark } from '../common/BrandMark';
+import { GoogleSignInButton } from '../common/GoogleSignInButton';
 import { OwnerAvatar } from '../common/OwnerAvatar';
 
 interface LoginGateProps {
@@ -23,7 +24,11 @@ export const LoginGate: React.FC<LoginGateProps> = ({
     setSigningIn(true);
     setAuthError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const result = await signInWithPopup(auth, googleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        setGoogleAccessToken(credential.accessToken);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sign-in failed.';
       setAuthError(msg);
@@ -77,7 +82,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
               Admin &amp; Staff Sign In
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Sign in with Firebase Authentication to access Cloud Firestore across all 15 ERP collections protected by role-based security rules.
+              Sign in with your Google account to access Cloud Firestore across all ERP collections and connect <strong>Google Tasks</strong> (with your permission) to manage customer follow-ups and collection to-dos.
             </p>
           </div>
 
@@ -112,15 +117,12 @@ export const LoginGate: React.FC<LoginGateProps> = ({
           )}
 
           <div className="space-y-3">
-            <button
-              type="button"
-              disabled={signingIn}
+            <GoogleSignInButton
               onClick={handleGoogleSignIn}
-              className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-lg bg-[#0A2A66] text-white text-sm font-semibold hover:bg-[#071E4A] disabled:opacity-50 transition-colors cursor-pointer"
-            >
-              <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
-              {signingIn ? 'Opening Google Sign-In...' : 'Sign in with Google (Firebase Auth)'}
-            </button>
+              disabled={signingIn}
+              label={signingIn ? 'Opening Google Sign-In...' : 'Sign in with Google'}
+              className="w-full py-3"
+            />
 
             <button
               type="button"

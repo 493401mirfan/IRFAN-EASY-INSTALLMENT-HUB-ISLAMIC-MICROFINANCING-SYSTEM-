@@ -8,6 +8,7 @@ export enum ModuleId {
   WhatsAppSupport = 'whatsapp_support',
   WhatsAppSettings = 'whatsapp_settings',
   Reminders = 'reminders',
+  GoogleTasks = 'google_tasks',
   Accounting = 'accounting',
   Reports = 'reports',
   Staff = 'staff',

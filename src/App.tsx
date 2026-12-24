@@ -13,6 +13,7 @@ import { AuditLogsView } from './components/modules/AuditLogsView';
 import { CustomersView } from './components/modules/CustomersView';
 import { DashboardView } from './components/modules/DashboardView';
 import { FinancingView } from './components/modules/FinancingView';
+import { GoogleTasksView } from './components/modules/GoogleTasksView';
 import { InstallmentsView } from './components/modules/InstallmentsView';
 import { IslamicDocsView } from './components/modules/IslamicDocsView';
 import { ProductsView } from './components/modules/ProductsView';
@@ -115,6 +116,8 @@ function ERPAppContent() {
         return <WhatsAppSettingsView />;
       case ModuleId.Reminders:
         return <RemindersView />;
+      case ModuleId.GoogleTasks:
+        return <GoogleTasksView />;
       case ModuleId.Accounting:
         return <AccountingView />;
       case ModuleId.Reports:
